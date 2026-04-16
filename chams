@@ -1,0 +1,153 @@
+_G.ChamEnabled = true
+_G.ChamFillColor = Color3.fromRGB(108, 59, 170)
+_G.ChamOutlineColor = Color3.fromRGB(108, 59, 170)
+_G.ChamFillTransparency = 0.5
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local localPlayer = Players.LocalPlayer
+
+------------------------------------------------
+-- CHAM
+------------------------------------------------
+local function addCham(character)
+    if not character then return end
+    if character:FindFirstChild("Cham") then return end
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "Cham"
+    highlight.Adornee = character
+    highlight.FillColor = _G.ChamFillColor
+    highlight.OutlineColor = _G.ChamOutlineColor
+    highlight.FillTransparency = _G.ChamFillTransparency
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = character
+end
+
+local function removeCham(character)
+    if not character then return end
+
+    local cham = character:FindFirstChild("Cham")
+    if cham and cham:IsA("Highlight") then
+        cham:Destroy()
+    end
+end
+
+------------------------------------------------
+-- NAME TAG (bigger + improved scaling)
+------------------------------------------------
+local function addNameTag(player, character)
+    if not character then return end
+    if character:FindFirstChild("ChamNameTag") then return end
+
+    local head = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
+    if not head then return end
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "ChamNameTag"
+    billboard.Adornee = head
+    billboard.Size = UDim2.new(0, 200, 0, 40)
+    billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Parent = character
+
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Size = UDim2.new(1, 0, 1, 0)
+    textLabel.BackgroundTransparency = 1
+    textLabel.Text = player.Name
+    textLabel.TextScaled = false
+    textLabel.TextSize = 16
+    textLabel.Font = Enum.Font.SourceSansSemibold
+    textLabel.TextColor3 = _G.ChamFillColor
+    textLabel.TextStrokeTransparency = 0.3
+    textLabel.Parent = billboard
+
+    local connection
+    connection = RunService.RenderStepped:Connect(function()
+        if not billboard.Parent or not character.Parent then
+            connection:Disconnect()
+            return
+        end
+
+        local localChar = localPlayer.Character
+        if not localChar or not localChar:FindFirstChild("HumanoidRootPart") then return end
+
+        local localRoot = localChar.HumanoidRootPart
+        local distance = (localRoot.Position - head.Position).Magnitude
+
+        -- improved scaling
+        local scale = math.clamp(1 - (distance / 140), 0.6, 1)
+
+        textLabel.TextSize = math.floor(16 * scale)
+    end)
+end
+
+local function removeNameTag(character)
+    if not character then return end
+
+    local tag = character:FindFirstChild("ChamNameTag")
+    if tag then
+        tag:Destroy()
+    end
+end
+
+------------------------------------------------
+-- UPDATE
+------------------------------------------------
+local function updateCham(player, character)
+    if _G.ChamEnabled then
+        addCham(character)
+        addNameTag(player, character)
+    else
+        removeCham(character)
+        removeNameTag(character)
+    end
+end
+
+------------------------------------------------
+-- CHARACTER HANDLING
+------------------------------------------------
+local function onCharacterAdded(player, character)
+    character:WaitForChild("Humanoid")
+    task.wait(0.1)
+    updateCham(player, character)
+end
+
+local function onPlayerAdded(player)
+    if player == localPlayer then return end
+
+    player.CharacterAdded:Connect(function(character)
+        onCharacterAdded(player, character)
+    end)
+
+    if player.Character then
+        onCharacterAdded(player, player.Character)
+    end
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+    onPlayerAdded(player)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+
+------------------------------------------------
+-- TOGGLE (K)
+------------------------------------------------
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.K then
+        _G.ChamEnabled = not _G.ChamEnabled
+
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= localPlayer and player.Character then
+                updateCham(player, player.Character)
+            end
+        end
+
+        print("Chams:", _G.ChamEnabled and "ON" or "OFF")
+    end
+end)
